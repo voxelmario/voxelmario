@@ -1,0 +1,923 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elemente-Sandbox</title>
+<style>
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 20px;
+    background: #111521;
+    color: #e8edf5;
+    font: 15px/1.45 system-ui, sans-serif;
+  }
+
+  main { max-width: 760px; margin: auto; }
+  h1 { font-size: 24px; margin: 0 0 5px; }
+  p { color: #b5c0d4; }
+
+  #tools, .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 10px 0;
+  }
+
+  button, select {
+    padding: 7px 10px;
+    color: #e8edf5;
+    background: #20283a;
+    border: 1px solid #414a60;
+    border-radius: 7px;
+    cursor: pointer;
+  }
+
+  button:hover { background: #303c54; }
+  button.selected { border-color: #70b7ff; background: #294568; }
+  label { display: inline-flex; align-items: center; gap: 6px; color: #c5cede; }
+  input { accent-color: #70b7ff; }
+
+  canvas {
+    display: block;
+    width: min(82vw, 330px);
+    height: auto;
+    aspect-ratio: 110 / 180;
+    margin: 0 auto;
+    background: #080a10;
+    border: 1px solid #414a60;
+    border-radius: 10px;
+    image-rendering: pixelated;
+    touch-action: none;
+    cursor: crosshair;
+  }
+
+  .small { font-size: 12px; color: #8e9bb4; }
+  #status { min-height: 1.5em; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ELEMENTE-SANDBOX</h1>
+  <p>Element wählen und ins Spielfeld malen. Halten zum Gießen, rechte Maustaste zum Umschalten von Schaltern.</p>
+
+  <div id="tools"></div>
+
+  <div class="controls">
+    <label>Zeichenmodus
+      <select id="drawMode">
+        <option value="brush">Pinsel</option>
+        <option value="line">Linie</option>
+        <option value="rect">Rechteck</option>
+        <option value="fill">Gefülltes Rechteck</option>
+      </select>
+    </label>
+    <label>Pinselgröße
+      <input id="brush" type="range" min="1" max="9" value="5">
+    </label>
+    <label>Wind
+      <select id="wind">
+        <option value="-1">← stark</option>
+        <option value="-0.5">← leicht</option>
+        <option value="0" selected>still</option>
+        <option value="0.5">leicht →</option>
+        <option value="1">stark →</option>
+      </select>
+    </label>
+    <button id="undo">Rückgängig</button>
+    <button id="redo">Wiederholen</button>
+    <button id="pause">Pause</button>
+    <button id="step">Einzelschritt</button>
+  </div>
+
+  <div class="controls">
+    <select id="scenario">
+      <option value="">Szenario laden …</option>
+      <option value="steam">Dampf nach oben</option>
+      <option value="bridge">Sandbrücke</option>
+      <option value="circuit">Stromkreis</option>
+    </select>
+    <button id="save">Speichern</button>
+    <button id="load">Laden</button>
+    <button id="clear">Leeren</button>
+  </div>
+
+  <canvas id="game"></canvas>
+  <p id="info" class="small">Element auswählen, um Informationen dazu zu sehen.</p>
+  <p id="status" class="small"></p>
+  <p id="pressureInfo" class="small">Druck: ruhig</p>
+  <p class="small">Reaktionen und Druck sind vereinfachte Spielwerte, keine echte Materialsimulation.</p>
+</main>
+
+<script>
+const canvas = document.querySelector("#game");
+const ctx = canvas.getContext("2d");
+
+const W = 110;
+const H = 180;
+canvas.width = W;
+canvas.height = H;
+
+const EMPTY = 0;
+const FIRE = 1;
+const SMOKE = 2;
+const STEAM = 3;
+const WATER = 4;
+const SAND = 5;
+const STONE = 6;
+const WOOD = 7;
+const OIL = 8;
+const GLASS = 9;
+const MUD = 10;
+const CHARCOAL = 11;
+const LAVA = 12;
+const ICE = 13;
+const PLANT = 14;
+const SALT = 15;
+const BRINE = 16;
+const OBSIDIAN = 17;
+const ASH = 18;
+const COLD = 19;
+const FIRE_SOURCE = 20;
+const WATER_SOURCE = 21;
+const SMOKE_SOURCE = 22;
+const WIRE = 23;
+const SWITCH = 24;
+const LAMP = 25;
+const BATTERY = 26;
+
+const materials = [
+  { id: SAND, name: "Sand", color: "#d8b46b", kind: "solid", melt: 85 },
+  { id: WATER, name: "Wasser", color: "#328bd0", kind: "liquid" },
+  { id: OIL, name: "Öl", color: "#9e993e", kind: "liquid" },
+  { id: WOOD, name: "Holz", color: "#87552f", kind: "solid" },
+  { id: STONE, name: "Stein", color: "#737d91", kind: "solid", melt: 95 },
+  { id: GLASS, name: "Glas", color: "#76d9dc", kind: "solid" },
+  { id: MUD, name: "Schlamm", color: "#76533e", kind: "solid", melt: 999 },
+  { id: CHARCOAL, name: "Holzkohle", color: "#34313a", kind: "solid" },
+  { id: LAVA, name: "Lava", color: "#f05a24", kind: "liquid" },
+  { id: ICE, name: "Eis", color: "#a9e6f5", kind: "solid" },
+  { id: PLANT, name: "Pflanze", color: "#4caf50", kind: "solid" },
+  { id: SALT, name: "Salz", color: "#eee9dc", kind: "solid" },
+  { id: BRINE, name: "Salzwasser", color: "#668fc5", kind: "liquid" },
+  { id: OBSIDIAN, name: "Dunkles Gestein", color: "#393047", kind: "solid" },
+  { id: ASH, name: "Asche", color: "#77737e", kind: "solid" },
+  { id: WIRE, name: "Draht", color: "#d6a84f", kind: "solid" },
+  { id: SWITCH, name: "Schalter", color: "#b6c0cd", kind: "solid" },
+  { id: LAMP, name: "Lampe", color: "#747b8a", kind: "solid" },
+  { id: BATTERY, name: "Batterie", color: "#48ad74", kind: "solid" }
+];
+
+const byId = new Map(materials.map(m => [m.id, m]));
+const descriptions = {
+  [SAND]: "Fällt und rutscht. Wird bei großer Hitze zu Glas.",
+  [WATER]: "Fließt, löscht Feuer, kann gefrieren und verdampfen.",
+  [OIL]: "Brennt und erzeugt danach Rauch.",
+  [WOOD]: "Brennt und hinterlässt Holzkohle.",
+  [PLANT]: "Brennt und hinterlässt Asche.",
+  [LAVA]: "Fließt, bleibt heiß und bildet mit Wasser dunkles Gestein.",
+  [ICE]: "Schmilzt bei Wärme. Wasser kann in Kälte wieder gefrieren.",
+  [SALT]: "Löst sich nach und nach in Wasser.",
+  [BRINE]: "Salzwasser; beim Verdunsten bleibt Salz zurück.",
+  [MUD]: "Sinkt und rutscht langsamer als Sand.",
+  [WIRE]: "Leitet Spiel-Strom von einer Batterie weiter.",
+  [SWITCH]: "Rechtsklick auf einen platzierten Schalter schaltet ihn um.",
+  [LAMP]: "Leuchtet, wenn sie mit Strom versorgt wird.",
+  [BATTERY]: "Versorgt verbundene Drähte mit Spiel-Strom."
+};
+
+const grid = new Uint8Array(W * H);
+const heat = new Float32Array(W * H);
+const life = new Uint8Array(W * H);
+const residue = new Uint8Array(W * H);
+const moved = new Uint8Array(W * H);
+const powered = new Uint8Array(W * H);
+const switchOn = new Uint8Array(W * H);
+const image = ctx.createImageData(W, H);
+
+const idx = (x, y) => y * W + x;
+const inside = (x, y) => x >= 0 && x < W && y >= 0 && y < H;
+const neighbors = (x, y) =>
+  [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]
+    .filter(([nx, ny]) => inside(nx, ny));
+
+let selected = SAND;
+let drawing = false;
+let paused = false;
+let tick = 0;
+let wind = 0;
+let pourTimer = null;
+let lastPointer = null;
+let drawStart = null;
+let strokeSnapshot = null;
+let lastHintTick = -100;
+const undoStack = [];
+const redoStack = [];
+
+function snapshot() {
+  return {
+    grid: Array.from(grid),
+    heat: Array.from(heat),
+    life: Array.from(life),
+    residue: Array.from(residue),
+    switchOn: Array.from(switchOn)
+  };
+}
+
+function restore(state) {
+  grid.set(state.grid);
+  heat.set(state.heat);
+  life.set(state.life);
+  residue.set(state.residue);
+  switchOn.set(state.switchOn || new Array(grid.length).fill(0));
+  powered.fill(0);
+}
+
+function pushUndo(state) {
+  if (undoStack.length >= 25) undoStack.shift();
+  undoStack.push(state);
+  redoStack.length = 0;
+}
+
+document.querySelector("#undo").addEventListener("click", () => {
+  if (!undoStack.length) return;
+  redoStack.push(snapshot());
+  restore(undoStack.pop());
+});
+
+document.querySelector("#redo").addEventListener("click", () => {
+  if (!redoStack.length) return;
+  undoStack.push(snapshot());
+  restore(redoStack.pop());
+});
+
+function hint(text) {
+  if (tick - lastHintTick < 20) return;
+  lastHintTick = tick;
+  document.querySelector("#status").textContent = text;
+}
+
+function setCell(x, y, type) {
+  if (!inside(x, y)) return;
+  const k = idx(x, y);
+
+  grid[k] = type;
+  life[k] = type === FIRE ? 40 : type === SMOKE ? 100 :
+            type === STEAM ? 65 : 0;
+  residue[k] = 0;
+  switchOn[k] = 0;
+  powered[k] = 0;
+
+  if (type === FIRE || type === LAVA) heat[k] = 100;
+  else if (type === COLD) heat[k] = -90;
+  else if (type === ICE) heat[k] = -30;
+  else if (type === WATER || type === BRINE) heat[k] = 5;
+  else if (type === EMPTY) heat[k] = 0;
+}
+
+function swap(a, b) {
+  [grid[a], grid[b]] = [grid[b], grid[a]];
+  [heat[a], heat[b]] = [heat[b], heat[a]];
+  [life[a], life[b]] = [life[b], life[a]];
+  [residue[a], residue[b]] = [residue[b], residue[a]];
+  [switchOn[a], switchOn[b]] = [switchOn[b], switchOn[a]];
+  moved[a] = moved[b] = 1;
+}
+
+function makeGas(x, y, type, duration = 60) {
+  if (!inside(x, y)) return;
+  const k = idx(x, y);
+  if (grid[k] !== EMPTY) return;
+  grid[k] = type;
+  life[k] = duration;
+  heat[k] = type === STEAM ? 35 : 5;
+}
+
+function ignite(k, material) {
+  grid[k] = FIRE;
+  heat[k] = 85;
+  life[k] = 45 + Math.random() * 25;
+  residue[k] = material === WOOD ? CHARCOAL :
+               material === PLANT ? ASH : SMOKE;
+}
+
+function react(x, y, type) {
+  const k = idx(x, y);
+
+  for (const [nx, ny] of neighbors(x, y)) {
+    const n = idx(nx, ny);
+    const other = grid[n];
+
+    if ((type === FIRE && other === WATER) ||
+        (type === WATER && other === FIRE)) {
+      const fireCell = type === FIRE ? k : n;
+      const waterCell = type === WATER ? k : n;
+      grid[fireCell] = EMPTY;
+      heat[fireCell] = 5;
+      grid[waterCell] = STEAM;
+      life[waterCell] = 65;
+      heat[waterCell] = 40;
+      hint("Wasser löscht Feuer: Es entsteht Dampf.");
+      return true;
+    }
+
+    if ((type === LAVA && other === WATER) ||
+        (type === WATER && other === LAVA)) {
+      const lavaCell = type === LAVA ? k : n;
+      const waterCell = type === WATER ? k : n;
+      const [steamX, steamY] = type === WATER ? [x, y] : [nx, ny];
+
+      grid[lavaCell] = OBSIDIAN;
+      heat[lavaCell] = 25;
+      grid[waterCell] = STEAM;
+      life[waterCell] = 90;
+      heat[waterCell] = 65;
+
+      for (const [sx, sy] of neighbors(steamX, steamY)) {
+        if (Math.random() < 0.75) makeGas(sx, sy, STEAM, 55);
+      }
+      hint("Lava und Wasser: Dampfstoß und dunkles Gestein.");
+      return true;
+    }
+
+    if (type === FIRE && [WOOD, PLANT, OIL].includes(other)) {
+      ignite(n, other);
+      hint(other === WOOD ? "Holz brennt und wird zu Holzkohle." :
+           other === PLANT ? "Pflanze brennt und wird zu Asche." :
+           "Öl brennt und hinterlässt Rauch.");
+    }
+
+    if (type === WATER && other === SAND && Math.random() < 0.035) {
+      grid[n] = MUD;
+      heat[n] = Math.min(heat[n], 10);
+      hint("Wasser und Sand bilden Schlamm.");
+    }
+
+    if (type === SALT && other === WATER && Math.random() < 0.10) {
+      grid[k] = EMPTY;
+      grid[n] = BRINE;
+      hint("Salz löst sich im Wasser.");
+      return true;
+    }
+
+    if (type === WATER && other === SALT && Math.random() < 0.10) {
+      grid[n] = EMPTY;
+      grid[k] = BRINE;
+      hint("Salz löst sich im Wasser.");
+    }
+  }
+
+  return false;
+}
+
+function moveGas(x, y, k) {
+  const dxWind = Math.sign(wind);
+  if (dxWind && Math.random() < Math.abs(wind) * 0.75 &&
+      inside(x + dxWind, y) && grid[idx(x + dxWind, y)] === EMPTY) {
+    swap(k, idx(x + dxWind, y));
+    return;
+  }
+
+  if (inside(x, y - 1) && grid[idx(x, y - 1)] === EMPTY) {
+    swap(k, idx(x, y - 1));
+    return;
+  }
+
+  const dirs = Math.random() < 0.5 ? [-1, 1] : [1, -1];
+  for (const dx of dirs) {
+    if (inside(x + dx, y - 1) && grid[idx(x + dx, y - 1)] === EMPTY) {
+      swap(k, idx(x + dx, y - 1));
+      return;
+    }
+  }
+
+  for (const dx of dirs) {
+    if (inside(x + dx, y) && grid[idx(x + dx, y)] === EMPTY &&
+        Math.random() < 0.3) {
+      swap(k, idx(x + dx, y));
+      return;
+    }
+  }
+}
+
+function moveLiquid(x, y, k) {
+  if (inside(x, y + 1) && grid[idx(x, y + 1)] === EMPTY) {
+    swap(k, idx(x, y + 1));
+    return;
+  }
+
+  const dirs = Math.random() < 0.5 ? [-1, 1] : [1, -1];
+  for (const dx of dirs) {
+    if (inside(x + dx, y + 1) && grid[idx(x + dx, y + 1)] === EMPTY) {
+      swap(k, idx(x + dx, y + 1));
+      return;
+    }
+  }
+
+  for (const dx of dirs) {
+    if (inside(x + dx, y) && grid[idx(x + dx, y)] === EMPTY) {
+      swap(k, idx(x + dx, y));
+      return;
+    }
+  }
+}
+
+function updateCell(x, y) {
+  const k = idx(x, y);
+  const type = grid[k];
+  if (type === EMPTY || moved[k]) return;
+
+  if (type === FIRE_SOURCE || type === WATER_SOURCE || type === SMOKE_SOURCE) {
+    if (type === FIRE_SOURCE) heat[k] = Math.min(100, heat[k] + 4);
+    if (Math.random() < 0.28 && inside(x, y - 1) &&
+        grid[idx(x, y - 1)] === EMPTY) {
+      const n = idx(x, y - 1);
+      if (type === FIRE_SOURCE) {
+        grid[n] = FIRE; life[n] = 45; heat[n] = 100;
+      } else if (type === WATER_SOURCE) {
+        grid[n] = WATER; heat[n] = 5;
+      } else makeGas(x, y - 1, SMOKE, 100);
+    }
+    return;
+  }
+
+  if (type === COLD) {
+    heat[k] = -90;
+    return;
+  }
+
+  if (react(x, y, type)) return;
+
+  if (type === FIRE) {
+    heat[k] = Math.min(100, heat[k] + 12);
+    life[k]--;
+
+    for (const [nx, ny] of neighbors(x, y)) {
+      const n = idx(nx, ny);
+      heat[n] = Math.min(100, heat[n] + 3);
+      if ([WOOD, PLANT, OIL].includes(grid[n]) && Math.random() < 0.025) {
+        ignite(n, grid[n]);
+      }
+    }
+
+    if (life[k] <= 0) {
+      const result = residue[k];
+      grid[k] = result || (Math.random() < 0.65 ? SMOKE : EMPTY);
+      life[k] = grid[k] === SMOKE ? 90 : 0;
+      residue[k] = 0;
+    }
+    return;
+  }
+
+  if (type === SMOKE || type === STEAM) {
+    life[k]--;
+    if (life[k] <= 0) { grid[k] = EMPTY; return; }
+    moveGas(x, y, k);
+    return;
+  }
+
+  if (type === WATER && heat[k] <= -25) {
+    grid[k] = ICE;
+    heat[k] = -30;
+    hint("Wasser gefriert zu Eis.");
+    return;
+  }
+
+  if (type === ICE && heat[k] >= 20) {
+    grid[k] = WATER;
+    heat[k] = 10;
+    hint("Eis schmilzt zu Wasser.");
+    return;
+  }
+
+  if (type === WATER && heat[k] >= 58) {
+    grid[k] = STEAM;
+    life[k] = 65;
+    heat[k] -= 25;
+    hint("Wasser verdampft.");
+    return;
+  }
+
+  if (type === BRINE && heat[k] >= 58) {
+    grid[k] = SALT;
+    heat[k] = 8;
+    for (const [nx, ny] of neighbors(x, y)) {
+      if (grid[idx(nx, ny)] === EMPTY) {
+        makeGas(nx, ny, STEAM, 65);
+        break;
+      }
+    }
+    hint("Salzwasser verdunstet; Salz bleibt zurück.");
+    return;
+  }
+
+  if (type === SAND && heat[k] >= 65) {
+    grid[k] = GLASS;
+    hint("Sand wird zu Glas.");
+    return;
+  }
+
+  const material = byId.get(type);
+  if (!material) return;
+
+  if (material.kind === "liquid" || heat[k] >= (material.melt ?? 999)) {
+    moveLiquid(x, y, k);
+    return;
+  }
+
+  if (inside(x, y + 1)) {
+    const below = idx(x, y + 1);
+    if (grid[below] === EMPTY || grid[below] === WATER) {
+      if (type !== MUD || Math.random() < 0.65) {
+        swap(k, below);
+        return;
+      }
+    }
+  }
+
+  const dirs = Math.random() < 0.5 ? [-1, 1] : [1, -1];
+  for (const dx of dirs) {
+    if (!inside(x + dx, y + 1)) continue;
+    const d = idx(x + dx, y + 1);
+    if ((grid[d] === EMPTY || grid[d] === WATER) &&
+        (type !== MUD || Math.random() < 0.45)) {
+      swap(k, d);
+      return;
+    }
+  }
+}
+
+function updateHeat() {
+  const next = new Float32Array(heat.length);
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const k = idx(x, y);
+      let sum = 0, count = 0;
+
+      for (const [nx, ny] of neighbors(x, y)) {
+        sum += heat[idx(nx, ny)];
+        count++;
+      }
+
+      const average = count ? sum / count : heat[k];
+      let value = heat[k] + (average - heat[k]) * 0.08;
+
+      if (grid[k] === WATER || grid[k] === BRINE) value -= 0.08;
+      else if (value > 0) value -= 0.025;
+      else if (value < 0) value += 0.02;
+
+      if (grid[k] === LAVA) value = Math.max(70, value);
+      next[k] = Math.max(-100, Math.min(100, value));
+    }
+  }
+
+  heat.set(next);
+}
+
+function updateCircuits() {
+  powered.fill(0);
+  const queue = [];
+
+  for (let k = 0; k < grid.length; k++) {
+    if (grid[k] === BATTERY) {
+      const x = k % W, y = Math.floor(k / W);
+      for (const [nx, ny] of neighbors(x, y)) {
+        const n = idx(nx, ny);
+        if (grid[n] === WIRE || grid[n] === LAMP ||
+            (grid[n] === SWITCH && switchOn[n])) {
+          powered[n] = 1;
+          queue.push(n);
+        }
+      }
+    }
+  }
+
+  while (queue.length) {
+    const k = queue.pop();
+    const x = k % W, y = Math.floor(k / W);
+
+    for (const [nx, ny] of neighbors(x, y)) {
+      const n = idx(nx, ny);
+      const conducts = grid[n] === WIRE || grid[n] === LAMP ||
+                       (grid[n] === SWITCH && switchOn[n]);
+
+      if (conducts && !powered[n]) {
+        powered[n] = 1;
+        queue.push(n);
+      }
+    }
+  }
+}
+
+function simulate() {
+  moved.fill(0);
+  updateHeat();
+  updateCircuits();
+
+  const reverse = tick++ % 2;
+  for (let y = H - 1; y >= 0; y--) {
+    if (!reverse) {
+      for (let x = 0; x < W; x++) updateCell(x, y);
+    } else {
+      for (let x = W - 1; x >= 0; x--) updateCell(x, y);
+    }
+  }
+
+  let steamCount = 0;
+  for (const t of grid) if (t === STEAM) steamCount++;
+  const level = steamCount > 900 ? "hoch" : steamCount > 350 ? "steigend" : "ruhig";
+  document.querySelector("#pressureInfo").textContent =
+    `Druck-Spielwert: ${level} (${steamCount} Dampfzellen)`;
+}
+
+function hexRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function render() {
+  for (let i = 0; i < grid.length; i++) {
+    const type = grid[i];
+    let color = byId.get(type)?.color || "#080a10";
+
+    if (type === FIRE) color = ["#ff4d26", "#ff8a27", "#ffd34d"][(i + tick) % 3];
+    if (type === STEAM) color = "#d3e0e6";
+    if (type === SMOKE) color = "#929ba8";
+    if (type === BRINE) color = "#668fc5";
+    if (type === COLD) color = "#285ed0";
+    if (type === FIRE_SOURCE) color = "#d66a36";
+    if (type === WATER_SOURCE) color = "#398ac2";
+    if (type === SMOKE_SOURCE) color = "#7b879a";
+    if (type === SWITCH && switchOn[i]) color = "#7bdc81";
+    if (type === LAMP && powered[i]) color = "#ffe56b";
+    if (type === WIRE && powered[i]) color = "#ffe08a";
+
+    let [r, g, b] = hexRgb(color);
+    if (![EMPTY, FIRE, SMOKE, STEAM, WATER, BRINE, COLD].includes(type)) {
+      const glow = Math.max(0, Math.min(1, heat[i] / 100));
+      r = Math.min(255, r + glow * 130);
+      g = Math.min(255, g * (1 - glow * 0.65) + glow * 45);
+      b = Math.min(255, b * (1 - glow * 0.85) + glow * 10);
+    }
+
+    const p = i * 4;
+    image.data[p] = r;
+    image.data[p + 1] = g;
+    image.data[p + 2] = b;
+    image.data[p + 3] = 255;
+  }
+
+  ctx.putImageData(image, 0, 0);
+
+  ctx.globalCompositeOperation = "screen";
+  for (let y = 0; y < H; y += 4) {
+    for (let x = 0; x < W; x += 4) {
+      const temp = heat[idx(x, y)];
+      if (temp < 35) continue;
+      ctx.fillStyle = `rgba(255,95,25,${Math.min(0.16, (temp - 35) / 450)})`;
+      ctx.fillRect(x, y, 4, 4);
+    }
+  }
+  ctx.globalCompositeOperation = "source-over";
+}
+
+function frame() {
+  if (!paused) simulate();
+  render();
+  requestAnimationFrame(frame);
+}
+
+const toolList = [
+  ...materials,
+  { id: EMPTY, name: "Radierer" },
+  { id: FIRE, name: "Feuer" },
+  { id: COLD, name: "Kälte" },
+  { id: FIRE_SOURCE, name: "Feuerquelle" },
+  { id: WATER_SOURCE, name: "Wasserquelle" },
+  { id: SMOKE_SOURCE, name: "Rauchquelle" },
+  { id: SMOKE, name: "Rauch" },
+  { id: STEAM, name: "Dampf" }
+];
+
+const tools = document.querySelector("#tools");
+for (const item of toolList) {
+  const button = document.createElement("button");
+  button.textContent = item.name;
+  button.addEventListener("click", () => {
+    selected = item.id;
+    tools.querySelectorAll("button").forEach(b => b.classList.remove("selected"));
+    button.classList.add("selected");
+    document.querySelector("#info").textContent =
+      descriptions[item.id] || `${item.name}: Sandbox-Element.`;
+  });
+  tools.appendChild(button);
+}
+tools.firstChild.classList.add("selected");
+
+function pointFromEvent(event) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: Math.max(0, Math.min(W - 1, Math.floor((event.clientX - rect.left) / rect.width * W))),
+    y: Math.max(0, Math.min(H - 1, Math.floor((event.clientY - rect.top) / rect.height * H)))
+  };
+}
+
+function paintAt(x, y) {
+  const radius = Math.floor(Number(document.querySelector("#brush").value) / 2);
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (Math.random() < 0.82) setCell(x + dx, y + dy, selected);
+    }
+  }
+}
+
+function drawShape(a, b, mode) {
+  if (mode === "line") {
+    const steps = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), 1);
+    for (let i = 0; i <= steps; i++) {
+      const x = Math.round(a.x + (b.x - a.x) * i / steps);
+      const y = Math.round(a.y + (b.y - a.y) * i / steps);
+      paintAt(x, y);
+    }
+    return;
+  }
+
+  const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x);
+  const minY = Math.min(a.y, b.y), maxY = Math.max(a.y, b.y);
+
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      if (mode === "fill" ||
+          x === minX || x === maxX || y === minY || y === maxY) {
+        setCell(x, y, selected);
+      }
+    }
+  }
+}
+
+function finishStroke() {
+  if (!drawing) return;
+  drawing = false;
+
+  if (pourTimer !== null) {
+    clearInterval(pourTimer);
+    pourTimer = null;
+  }
+
+  const mode = document.querySelector("#drawMode").value;
+  if (mode !== "brush" && drawStart && lastPointer) {
+    drawShape(drawStart, lastPointer, mode);
+  }
+
+  if (strokeSnapshot) pushUndo(strokeSnapshot);
+  strokeSnapshot = null;
+  drawStart = null;
+  lastPointer = null;
+}
+
+canvas.addEventListener("pointerdown", event => {
+  if (event.button === 2) {
+    const { x, y } = pointFromEvent(event);
+    const k = idx(x, y);
+    if (grid[k] === SWITCH) switchOn[k] = switchOn[k] ? 0 : 1;
+    event.preventDefault();
+    return;
+  }
+
+  drawing = true;
+  canvas.setPointerCapture(event.pointerId);
+  strokeSnapshot = snapshot();
+  drawStart = pointFromEvent(event);
+  lastPointer = drawStart;
+
+  if (document.querySelector("#drawMode").value === "brush") {
+    paintAt(drawStart.x, drawStart.y);
+    pourTimer = setInterval(() => {
+      if (drawing && lastPointer) paintAt(lastPointer.x, lastPointer.y);
+    }, 70);
+  }
+});
+
+canvas.addEventListener("pointermove", event => {
+  if (!drawing) return;
+  lastPointer = pointFromEvent(event);
+
+  if (document.querySelector("#drawMode").value === "brush") {
+    paintAt(lastPointer.x, lastPointer.y);
+  }
+});
+
+canvas.addEventListener("pointerup", finishStroke);
+canvas.addEventListener("pointercancel", finishStroke);
+canvas.addEventListener("lostpointercapture", finishStroke);
+canvas.addEventListener("contextmenu", event => event.preventDefault());
+
+document.querySelector("#wind").addEventListener("change", event => {
+  wind = Number(event.target.value);
+});
+
+document.querySelector("#pause").addEventListener("click", event => {
+  paused = !paused;
+  event.currentTarget.textContent = paused ? "Weiter" : "Pause";
+});
+
+document.querySelector("#step").addEventListener("click", () => {
+  if (paused) simulate();
+});
+
+document.querySelector("#clear").addEventListener("click", () => {
+  pushUndo(snapshot());
+  grid.fill(EMPTY);
+  heat.fill(0);
+  life.fill(0);
+  residue.fill(0);
+  switchOn.fill(0);
+  powered.fill(0);
+  document.querySelector("#status").textContent = "Spielfeld geleert.";
+});
+
+document.querySelector("#save").addEventListener("click", async () => {
+  const data = JSON.stringify({
+    version: 1,
+    grid: Array.from(grid),
+    heat: Array.from(heat),
+    life: Array.from(life),
+    residue: Array.from(residue),
+    switchOn: Array.from(switchOn)
+  });
+
+  try {
+    await navigator.clipboard.writeText(data);
+    document.querySelector("#status").textContent =
+      "Spielstand in die Zwischenablage kopiert.";
+  } catch {
+    prompt("Spielstand kopieren:", data);
+  }
+});
+
+document.querySelector("#load").addEventListener("click", () => {
+  const text = prompt("Gespeicherten Spielstand einfügen:");
+  if (!text) return;
+
+  try {
+    const data = JSON.parse(text);
+    if (data.version !== 1 || data.grid.length !== grid.length ||
+        data.heat.length !== heat.length) throw new Error();
+
+    pushUndo(snapshot());
+    restore(data);
+    if (data.life) life.set(data.life);
+    if (data.residue) residue.set(data.residue);
+    document.querySelector("#status").textContent = "Spielstand geladen.";
+  } catch {
+    document.querySelector("#status").textContent =
+      "Der eingefügte Text ist kein gültiger Spielstand.";
+  }
+});
+
+document.querySelector("#scenario").addEventListener("change", event => {
+  const scenario = event.target.value;
+  if (!scenario) return;
+
+  pushUndo(snapshot());
+  grid.fill(EMPTY);
+  heat.fill(0);
+  life.fill(0);
+  residue.fill(0);
+  switchOn.fill(0);
+  powered.fill(0);
+
+  if (scenario === "steam") {
+    for (let x = 25; x < 85; x++) setCell(x, 145, STONE);
+    for (let x = 48; x < 62; x++) setCell(x, 138, WATER);
+    setCell(55, 137, LAVA);
+    hint("Szenario: Beobachte den Dampfstoß und den aufsteigenden Dampf.");
+  }
+
+  if (scenario === "bridge") {
+    for (let x = 15; x < 95; x++) setCell(x, 165, STONE);
+    for (let x = 20; x < 45; x++) setCell(x, 100, SAND);
+    for (let x = 65; x < 90; x++) setCell(x, 100, SAND);
+    hint("Szenario: Baue mit Sand eine Brücke zwischen den beiden Haufen.");
+  }
+
+  if (scenario === "circuit") {
+    setCell(20, 90, BATTERY);
+    for (let x = 21; x <= 35; x++) setCell(x, 90, WIRE);
+    setCell(36, 90, SWITCH);
+    for (let x = 37; x <= 50; x++) setCell(x, 90, WIRE);
+    setCell(51, 90, LAMP);
+    hint("Szenario: Rechtsklick auf den Schalter, um ihn umzulegen.");
+  }
+
+  event.target.value = "";
+});
+
+frame();
+</script>
+</body>
+</html>
