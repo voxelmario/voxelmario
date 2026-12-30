@@ -121,7 +121,7 @@
     <select id="scenario">
       <option value="">Load scenario …</option>
       <option value="steam">Steam Engine</option>
-      <option value="bridge">Sand Bridge</option>
+      <option value="bridge">Stone Bridge</option>
       <option value="circuit">Switch Circuit</option>
       <option value="garden">Growing Garden</option>
       <option value="blast">Blast Chamber</option>
@@ -151,9 +151,16 @@
       <span id="wikidataStatus">Ready</span>
       <a id="wikidataLink" target="_blank" rel="noopener noreferrer"></a>
     </div>
+    <div id="wikidataEditRow" class="controls">
+      <label>Wikidata link or ID
+        <input id="wikidataInput" type="text" placeholder="https://www.wikidata.org/wiki/Q...">
+      </label>
+      <button id="wikidataLoad">Load specified entity</button>
+    </div>
   </div>
   <p id="status" class="small"></p>
   <p id="pressureInfo" class="small">Pressure: calm</p>
+  <p class="small">Stone, wood, metal, glass and other solids stay fixed. Sand and snow remain powders.</p>
   <p class="small">Reactions and pressure are simplified game values, not a real material simulation.</p>
 </main>
 
@@ -201,31 +208,31 @@ const NITRO = 31;
 const SEED = 32;
 
 const materials = [
-  { id: SAND, name: "Sand", color: "#d8b46b", kind: "solid", melt: 85 },
+  { id: SAND, name: "Sand", color: "#d8b46b", kind: "powder", melt: 85 },
   { id: WATER, name: "Water", color: "#328bd0", kind: "liquid" },
   { id: OIL, name: "Oil", color: "#9e993e", kind: "liquid" },
   { id: WOOD, name: "Wood", color: "#87552f", kind: "solid" },
   { id: STONE, name: "Stone", color: "#737d91", kind: "solid", melt: 95 },
   { id: GLASS, name: "Glass", color: "#76d9dc", kind: "solid" },
-  { id: MUD, name: "Mud", color: "#76533e", kind: "solid", melt: 999 },
-  { id: CHARCOAL, name: "Charcoal", color: "#34313a", kind: "solid" },
+  { id: MUD, name: "Mud", color: "#76533e", kind: "powder", melt: 999 },
+  { id: CHARCOAL, name: "Charcoal", color: "#34313a", kind: "powder" },
   { id: LAVA, name: "Lava", color: "#f05a24", kind: "liquid" },
-  { id: ICE, name: "Ice", color: "#a9e6f5", kind: "solid" },
+  { id: ICE, name: "Ice", color: "#a9e6f5", kind: "powder" },
   { id: PLANT, name: "Plant", color: "#4caf50", kind: "solid" },
-  { id: SALT, name: "Salt", color: "#eee9dc", kind: "solid" },
+  { id: SALT, name: "Salt", color: "#eee9dc", kind: "powder" },
   { id: BRINE, name: "Brine", color: "#668fc5", kind: "liquid" },
   { id: OBSIDIAN, name: "Obsidian", color: "#393047", kind: "solid" },
-  { id: ASH, name: "Ash", color: "#77737e", kind: "solid" },
+  { id: ASH, name: "Ash", color: "#77737e", kind: "powder" },
   { id: WIRE, name: "Wire", color: "#d6a84f", kind: "solid" },
   { id: SWITCH, name: "Switch", color: "#b6c0cd", kind: "solid" },
   { id: LAMP, name: "Lamp", color: "#747b8a", kind: "solid" },
   { id: BATTERY, name: "Battery", color: "#48ad74", kind: "solid" },
   { id: METAL, name: "Metal", color: "#9aa5b7", kind: "solid", melt: 125 },
   { id: ACID, name: "Acid", color: "#b1da39", kind: "liquid" },
-  { id: SNOW, name: "Snow", color: "#edf8ff", kind: "solid" },
+  { id: SNOW, name: "Snow", color: "#edf8ff", kind: "powder" },
   { id: FOAM, name: "Foam", color: "#f1eee7", kind: "gas" },
-  { id: NITRO, name: "Nitro", color: "#ef6c8e", kind: "solid" },
-  { id: SEED, name: "Seed", color: "#b58a46", kind: "solid" }
+  { id: NITRO, name: "Nitro", color: "#ef6c8e", kind: "powder" },
+  { id: SEED, name: "Seed", color: "#b58a46", kind: "powder" }
 ];
 
 const byId = new Map(materials.map(m => [m.id, m]));
@@ -322,31 +329,94 @@ const wikidataQueries = {
 
 const wikidataCache = new Map();
 let wikidataLookupToken = 0;
+const wikidataCustomLinks = JSON.parse(
+  localStorage.getItem("elementSandbox.wikidataLinks") || "{}"
+);
+const wikidataEnhancedProfiles = new Map();
+
+function wikidataIdFromInput(value) {
+  const match = String(value || "").trim().match(/(?:Q\d+|[A-Za-z]+\d+)/);
+  return match ? match[0].toUpperCase().replace(/^([A-Z])/, value => value) : null;
+}
+
+function quantityClaim(claims, propertyId) {
+  const value = claims?.[propertyId]?.[0]?.mainsnak?.datavalue?.value;
+  if (!value || typeof value.amount !== "string") return null;
+  const amount = Number(value.amount);
+  if (!Number.isFinite(amount)) return null;
+  return amount;
+}
+
+async function loadWikidataEntity(item, ref) {
+  const id = wikidataIdFromInput(ref);
+  if (!id) return null;
+
+  const url = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(id)}&props=labels|descriptions|claims&languages=en&format=json&origin=*`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("Wikidata entity request failed");
+  const data = await response.json();
+  const entity = data.entities?.[id];
+  if (!entity) return null;
+
+  const claims = entity.claims || {};
+  const baseProfile = propertyProfiles[item.id] || [
+    item.kind || "Sandbox", "Varies", "Varies", "Insulator",
+    "Simulation-defined", "Static"
+  ];
+  const enhancedProfile = [...baseProfile];
+  const density = quantityClaim(claims, "P2054");
+  const meltingPoint = quantityClaim(claims, "P2101");
+  const boilingPoint = quantityClaim(claims, "P2102");
+
+  if (density !== null) enhancedProfile[1] = `${density.toLocaleString()} recorded`;
+  if (meltingPoint !== null) enhancedProfile[4] = `Melting point: ${meltingPoint}`;
+  else if (boilingPoint !== null) enhancedProfile[4] = `Boiling point: ${boilingPoint}`;
+
+  wikidataEnhancedProfiles.set(item.id, enhancedProfile);
+  return {
+    id,
+    label: entity.labels?.en?.value || item.name,
+    description: entity.descriptions?.en?.value || `${item.name} Wikidata entity`
+  };
+}
 
 async function lookupWikidata(item) {
   const token = ++wikidataLookupToken;
   const status = document.querySelector("#wikidataStatus");
   const link = document.querySelector("#wikidataLink");
   const query = wikidataQueries[item.id] || item.name;
+  const customRef = wikidataCustomLinks[item.id];
+  const input = document.querySelector("#wikidataInput");
+
+  input.value = customRef || "";
 
   link.textContent = "";
   link.removeAttribute("href");
   status.textContent = "Searching…";
 
-  if (wikidataCache.has(query)) {
-    showWikidataResult(wikidataCache.get(query), status, link);
+  const cacheKey = customRef ? `entity:${customRef}` : query;
+  if (wikidataCache.has(cacheKey)) {
+    showWikidataResult(wikidataCache.get(cacheKey), status, link);
     return;
   }
 
-  const url = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(query)}&language=en&format=json&origin=*`;
-
   try {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error("Wikidata request failed");
-    const data = await response.json();
-    const result = data.search?.[0] || null;
-    wikidataCache.set(query, result);
-    if (token === wikidataLookupToken) showWikidataResult(result, status, link);
+    let result;
+    if (wikidataIdFromInput(customRef)) {
+      result = await loadWikidataEntity(item, customRef);
+    } else {
+      const url = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(query)}&language=en&format=json&origin=*`;
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("Wikidata request failed");
+      const data = await response.json();
+      result = data.search?.[0] || null;
+      if (result) await loadWikidataEntity(item, result.id);
+    }
+    wikidataCache.set(cacheKey, result);
+    if (token === wikidataLookupToken) {
+      showWikidataResult(result, status, link);
+      renderMaterialInfo(item);
+    }
   } catch {
     if (token === wikidataLookupToken) {
       status.textContent = "Search on Wikidata";
@@ -370,7 +440,7 @@ function showWikidataResult(result, status, link) {
 }
 
 function renderMaterialInfo(item) {
-  const profile = propertyProfiles[item.id] || [
+  const profile = wikidataEnhancedProfiles.get(item.id) || propertyProfiles[item.id] || [
     item.kind || "Sandbox",
     "Varies",
     "Varies",
@@ -803,6 +873,8 @@ function updateCell(x, y) {
     return;
   }
 
+  if (material.kind !== "powder") return;
+
   if (inside(x, y + 1)) {
     const below = idx(x, y + 1);
     if (grid[below] === EMPTY || grid[below] === WATER) {
@@ -1096,6 +1168,24 @@ document.querySelector("#wind").addEventListener("change", event => {
   wind = Number(event.target.value);
 });
 
+document.querySelector("#wikidataLoad").addEventListener("click", () => {
+  const value = document.querySelector("#wikidataInput").value.trim();
+  const id = wikidataIdFromInput(value);
+  if (!id) {
+    document.querySelector("#wikidataStatus").textContent =
+      "Enter a Wikidata URL or Q-ID.";
+    return;
+  }
+  wikidataCustomLinks[selected] = id;
+  localStorage.setItem(
+    "elementSandbox.wikidataLinks",
+    JSON.stringify(wikidataCustomLinks)
+  );
+  wikidataCache.delete(`entity:${id}`);
+  wikidataEnhancedProfiles.delete(selected);
+  lookupWikidata(byId.get(selected) || toolList.find(item => item.id === selected));
+});
+
 document.querySelector("#pause").addEventListener("click", event => {
   paused = !paused;
   event.currentTarget.textContent = paused ? "Resume" : "Pause";
@@ -1178,7 +1268,8 @@ document.querySelector("#scenario").addEventListener("change", event => {
     for (let x = 15; x < 95; x++) setCell(x, 165, STONE);
     for (let x = 20; x < 45; x++) setCell(x, 100, SAND);
     for (let x = 65; x < 90; x++) setCell(x, 100, SAND);
-    hint("Scenario: Build a sand bridge between the piles.");
+    for (let x = 44; x < 66; x++) setCell(x, 118, STONE);
+    hint("Scenario: Solid stone stays fixed and carries sand across the gap.");
   }
 
   if (scenario === "circuit") {
