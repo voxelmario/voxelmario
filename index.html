@@ -155,7 +155,7 @@
       <label>Wikidata link or ID
         <input id="wikidataInput" type="text" placeholder="https://www.wikidata.org/wiki/Q...">
       </label>
-      <button id="wikidataLoad">Load specified entity</button>
+      <button id="wikidataLoad">Add material to list</button>
     </div>
   </div>
   <p id="status" class="small"></p>
@@ -333,10 +333,23 @@ const wikidataCustomLinks = JSON.parse(
   localStorage.getItem("elementSandbox.wikidataLinks") || "{}"
 );
 const wikidataEnhancedProfiles = new Map();
+const wikidataMaterials = JSON.parse(
+  localStorage.getItem("elementSandbox.wikidataMaterials") || "[]"
+);
+for (const savedMaterial of wikidataMaterials) {
+  if (!Number.isInteger(savedMaterial.id) || savedMaterial.id < 33 ||
+      savedMaterial.id > 255 || !/^Q\d+$/.test(savedMaterial.wikidataId || "")) {
+    continue;
+  }
+  const item = { ...savedMaterial, kind: "solid" };
+  materials.push(item);
+  byId.set(item.id, item);
+}
 
 function wikidataIdFromInput(value) {
-  const match = String(value || "").trim().match(/(?:Q\d+|[A-Za-z]+\d+)/);
-  return match ? match[0].toUpperCase().replace(/^([A-Z])/, value => value) : null;
+  const input = String(value || "").trim();
+  const match = input.match(/(?:^|\/)(Q\d+)(?:\/|$|[?#])/i);
+  return match ? match[1].toUpperCase() : null;
 }
 
 function quantityClaim(claims, propertyId) {
@@ -347,10 +360,7 @@ function quantityClaim(claims, propertyId) {
   return amount;
 }
 
-async function loadWikidataEntity(item, ref) {
-  const id = wikidataIdFromInput(ref);
-  if (!id) return null;
-
+async function fetchWikidataEntity(id) {
   const url = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(id)}&props=labels|descriptions|claims&languages=en&format=json&origin=*`;
   const response = await fetch(url);
   if (!response.ok) throw new Error("Wikidata entity request failed");
@@ -358,7 +368,15 @@ async function loadWikidataEntity(item, ref) {
   const entity = data.entities?.[id];
   if (!entity) return null;
 
-  const claims = entity.claims || {};
+  return {
+    id,
+    label: entity.labels?.en?.value || id,
+    description: entity.descriptions?.en?.value || "Wikidata material",
+    claims: entity.claims || {}
+  };
+}
+
+function updateWikidataProfile(item, claims) {
   const baseProfile = propertyProfiles[item.id] || [
     item.kind || "Sandbox", "Varies", "Varies", "Insulator",
     "Simulation-defined", "Static"
@@ -371,13 +389,7 @@ async function loadWikidataEntity(item, ref) {
   if (density !== null) enhancedProfile[1] = `${density.toLocaleString()} recorded`;
   if (meltingPoint !== null) enhancedProfile[4] = `Melting point: ${meltingPoint}`;
   else if (boilingPoint !== null) enhancedProfile[4] = `Boiling point: ${boilingPoint}`;
-
   wikidataEnhancedProfiles.set(item.id, enhancedProfile);
-  return {
-    id,
-    label: entity.labels?.en?.value || item.name,
-    description: entity.descriptions?.en?.value || `${item.name} Wikidata entity`
-  };
 }
 
 async function lookupWikidata(item) {
@@ -385,7 +397,7 @@ async function lookupWikidata(item) {
   const status = document.querySelector("#wikidataStatus");
   const link = document.querySelector("#wikidataLink");
   const query = wikidataQueries[item.id] || item.name;
-  const customRef = wikidataCustomLinks[item.id];
+  const customRef = item.wikidataId || wikidataCustomLinks[item.id];
   const input = document.querySelector("#wikidataInput");
 
   input.value = customRef || "";
@@ -403,14 +415,16 @@ async function lookupWikidata(item) {
   try {
     let result;
     if (wikidataIdFromInput(customRef)) {
-      result = await loadWikidataEntity(item, customRef);
+      result = await fetchWikidataEntity(wikidataIdFromInput(customRef));
+      if (result) updateWikidataProfile(item, result.claims);
     } else {
       const url = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(query)}&language=en&format=json&origin=*`;
       const response = await fetch(url);
       if (!response.ok) throw new Error("Wikidata request failed");
       const data = await response.json();
-      result = data.search?.[0] || null;
-      if (result) await loadWikidataEntity(item, result.id);
+      const searchResult = data.search?.[0] || null;
+      result = searchResult ? await fetchWikidataEntity(searchResult.id) : null;
+      if (result) updateWikidataProfile(item, result.claims);
     }
     wikidataCache.set(cacheKey, result);
     if (token === wikidataLookupToken) {
@@ -439,6 +453,59 @@ function showWikidataResult(result, status, link) {
   link.href = `https://www.wikidata.org/wiki/${result.id}`;
 }
 
+function selectMaterial(item) {
+  selected = item.id;
+  tools.querySelectorAll("button").forEach(button => {
+    button.classList.toggle("selected", Number(button.dataset.materialId) === item.id);
+  });
+  renderMaterialInfo(item);
+}
+
+function addMaterialButton(item) {
+  const button = document.createElement("button");
+  button.textContent = item.name;
+  button.dataset.materialId = item.id;
+  button.addEventListener("click", () => selectMaterial(item));
+  tools.insertBefore(button, tools.querySelector('[data-material-id="0"]'));
+}
+
+function addWikidataMaterial(entity) {
+  const existing = materials.find(material => material.wikidataId === entity.id);
+  if (existing) {
+    selectMaterial(existing);
+    return existing;
+  }
+  const nextId = Math.max(32, ...materials.map(material => material.id)) + 1;
+  if (nextId > 255) {
+    throw new Error("The material limit has been reached.");
+  }
+
+  const item = {
+    id: nextId,
+    name: entity.label,
+    color: "#9aa5b7",
+    kind: "solid",
+    wikidataId: entity.id,
+    wikidataDescription: entity.description
+  };
+  materials.push(item);
+  byId.set(item.id, item);
+  toolList.splice(toolList.length - 8, 0, item);
+  addMaterialButton(item);
+  updateWikidataProfile(item, entity.claims);
+  wikidataMaterials.push({
+    id: item.id,
+    name: item.name,
+    color: item.color,
+    kind: item.kind,
+    wikidataId: item.wikidataId,
+    wikidataDescription: item.wikidataDescription
+  });
+  localStorage.setItem("elementSandbox.wikidataMaterials", JSON.stringify(wikidataMaterials));
+  selectMaterial(item);
+  return item;
+}
+
 function renderMaterialInfo(item) {
   const profile = wikidataEnhancedProfiles.get(item.id) || propertyProfiles[item.id] || [
     item.kind || "Sandbox",
@@ -458,7 +525,8 @@ function renderMaterialInfo(item) {
     `<span>Heat response: <strong>${profile[4]}</strong></span>` +
     `<span>Movement: <strong>${profile[5]}</strong></span>`;
   document.querySelector("#infoDescription").textContent =
-    descriptions[item.id] || `${item.name}: A sandbox element with simulation-defined behavior.`;
+    descriptions[item.id] || item.wikidataDescription ||
+    `${item.name}: A sandbox element with simulation-defined behavior.`;
   lookupWikidata(item);
 }
 
@@ -1052,19 +1120,8 @@ const toolList = [
 ];
 
 const tools = document.querySelector("#tools");
-for (const item of toolList) {
-  const button = document.createElement("button");
-  button.textContent = item.name;
-  button.addEventListener("click", () => {
-    selected = item.id;
-    tools.querySelectorAll("button").forEach(b => b.classList.remove("selected"));
-    button.classList.add("selected");
-    renderMaterialInfo(item);
-  });
-  tools.appendChild(button);
-}
-tools.firstChild.classList.add("selected");
-renderMaterialInfo(toolList[0]);
+for (const item of toolList) addMaterialButton(item);
+selectMaterial(toolList[0]);
 
 function pointFromEvent(event) {
   const rect = canvas.getBoundingClientRect();
@@ -1168,22 +1225,32 @@ document.querySelector("#wind").addEventListener("change", event => {
   wind = Number(event.target.value);
 });
 
-document.querySelector("#wikidataLoad").addEventListener("click", () => {
+document.querySelector("#wikidataLoad").addEventListener("click", async event => {
   const value = document.querySelector("#wikidataInput").value.trim();
   const id = wikidataIdFromInput(value);
+  const status = document.querySelector("#wikidataStatus");
   if (!id) {
-    document.querySelector("#wikidataStatus").textContent =
-      "Enter a Wikidata URL or Q-ID.";
+    status.textContent = "Enter a Wikidata URL or Q-ID.";
     return;
   }
-  wikidataCustomLinks[selected] = id;
-  localStorage.setItem(
-    "elementSandbox.wikidataLinks",
-    JSON.stringify(wikidataCustomLinks)
-  );
-  wikidataCache.delete(`entity:${id}`);
-  wikidataEnhancedProfiles.delete(selected);
-  lookupWikidata(byId.get(selected) || toolList.find(item => item.id === selected));
+  event.currentTarget.disabled = true;
+  status.textContent = "Loading entity…";
+  try {
+    const entity = await fetchWikidataEntity(id);
+    if (!entity) {
+      status.textContent = `Wikidata entity ${id} was not found.`;
+      return;
+    }
+    wikidataCache.set(`entity:${id}`, entity);
+    addWikidataMaterial(entity);
+    showWikidataResult(entity, status, document.querySelector("#wikidataLink"));
+  } catch (error) {
+    status.textContent = error instanceof Error
+      ? error.message
+      : `Could not load Wikidata entity ${id}.`;
+  } finally {
+    event.currentTarget.disabled = false;
+  }
 });
 
 document.querySelector("#pause").addEventListener("click", event => {
