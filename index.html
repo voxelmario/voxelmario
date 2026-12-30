@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Elemente-Sandbox</title>
+<title>Element Sandbox</title>
 <style>
   * { box-sizing: border-box; }
 
@@ -57,59 +57,104 @@
 
   .small { font-size: 12px; color: #8e9bb4; }
   #status { min-height: 1.5em; text-align: center; }
+  #info {
+    max-width: 620px;
+    margin: 12px auto;
+    padding: 12px 14px;
+    border: 1px solid #414a60;
+    border-radius: 10px;
+    background: #171d2d;
+  }
+  #infoName { margin: 0 0 8px; color: #eef4ff; font-size: 16px; }
+  #properties {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 12px;
+  }
+  #properties span { color: #b8c4d8; }
+  #properties strong { color: #eef4ff; }
+  #infoDescription { margin: 9px 0 0; color: #b5c0d4; }
+  #wikidataRow { margin-top: 8px; }
+  #wikidataStatus { color: #96a4bb; }
+  #wikidataLink { color: #70b7ff; text-decoration: none; }
+  #wikidataLink:hover { text-decoration: underline; }
+  @media (max-width: 520px) {
+    #properties { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
 </style>
 </head>
 <body>
 <main>
-  <h1>ELEMENTE-SANDBOX</h1>
-  <p>Element wählen und ins Spielfeld malen. Halten zum Gießen, rechte Maustaste zum Umschalten von Schaltern.</p>
+  <h1>ELEMENT SANDBOX</h1>
+  <p>Choose an element and paint it onto the field. Hold to pour, right-click to toggle switches.</p>
 
   <div id="tools"></div>
 
   <div class="controls">
-    <label>Zeichenmodus
+    <label>Drawing mode
       <select id="drawMode">
-        <option value="brush">Pinsel</option>
-        <option value="line">Linie</option>
-        <option value="rect">Rechteck</option>
-        <option value="fill">Gefülltes Rechteck</option>
+        <option value="brush">Brush</option>
+        <option value="line">Line</option>
+        <option value="rect">Outline</option>
+        <option value="fill">Filled rectangle</option>
       </select>
     </label>
-    <label>Pinselgröße
+    <label>Brush size
       <input id="brush" type="range" min="1" max="9" value="5">
     </label>
     <label>Wind
       <select id="wind">
-        <option value="-1">← stark</option>
-        <option value="-0.5">← leicht</option>
-        <option value="0" selected>still</option>
-        <option value="0.5">leicht →</option>
-        <option value="1">stark →</option>
+        <option value="-1">strong ←</option>
+        <option value="-0.5">light ←</option>
+        <option value="0" selected>calm</option>
+        <option value="0.5">light →</option>
+        <option value="1">strong →</option>
       </select>
     </label>
-    <button id="undo">Rückgängig</button>
-    <button id="redo">Wiederholen</button>
+    <button id="undo">Undo</button>
+    <button id="redo">Redo</button>
     <button id="pause">Pause</button>
-    <button id="step">Einzelschritt</button>
+    <button id="step">Step</button>
   </div>
 
   <div class="controls">
     <select id="scenario">
-      <option value="">Szenario laden …</option>
-      <option value="steam">Dampf nach oben</option>
-      <option value="bridge">Sandbrücke</option>
-      <option value="circuit">Stromkreis</option>
+      <option value="">Load scenario …</option>
+      <option value="steam">Steam Engine</option>
+      <option value="bridge">Sand Bridge</option>
+      <option value="circuit">Switch Circuit</option>
+      <option value="garden">Growing Garden</option>
+      <option value="blast">Blast Chamber</option>
+      <option value="foundry">Glass Foundry</option>
+      <option value="storm">Snow Storm</option>
+      <option value="acid">Acid Lab</option>
     </select>
-    <button id="save">Speichern</button>
-    <button id="load">Laden</button>
-    <button id="clear">Leeren</button>
+    <button id="save">Save</button>
+    <button id="load">Load</button>
+    <button id="clear">Clear</button>
   </div>
 
   <canvas id="game"></canvas>
-  <p id="info" class="small">Element auswählen, um Informationen dazu zu sehen.</p>
+  <div id="info" class="small">
+    <h2 id="infoName">Select a material</h2>
+    <div id="properties">
+      <span>State: <strong>—</strong></span>
+      <span>Density: <strong>—</strong></span>
+      <span>Flammability: <strong>—</strong></span>
+      <span>Conductivity: <strong>—</strong></span>
+      <span>Heat response: <strong>—</strong></span>
+      <span>Movement: <strong>—</strong></span>
+    </div>
+    <p id="infoDescription">Choose an element to inspect its properties.</p>
+    <div id="wikidataRow" class="small">
+      <span>Wikidata: </span>
+      <span id="wikidataStatus">Ready</span>
+      <a id="wikidataLink" target="_blank" rel="noopener noreferrer"></a>
+    </div>
+  </div>
   <p id="status" class="small"></p>
-  <p id="pressureInfo" class="small">Druck: ruhig</p>
-  <p class="small">Reaktionen und Druck sind vereinfachte Spielwerte, keine echte Materialsimulation.</p>
+  <p id="pressureInfo" class="small">Pressure: calm</p>
+  <p class="small">Reactions and pressure are simplified game values, not a real material simulation.</p>
 </main>
 
 <script>
@@ -148,46 +193,204 @@ const WIRE = 23;
 const SWITCH = 24;
 const LAMP = 25;
 const BATTERY = 26;
+const METAL = 27;
+const ACID = 28;
+const SNOW = 29;
+const FOAM = 30;
+const NITRO = 31;
+const SEED = 32;
 
 const materials = [
   { id: SAND, name: "Sand", color: "#d8b46b", kind: "solid", melt: 85 },
-  { id: WATER, name: "Wasser", color: "#328bd0", kind: "liquid" },
-  { id: OIL, name: "Öl", color: "#9e993e", kind: "liquid" },
-  { id: WOOD, name: "Holz", color: "#87552f", kind: "solid" },
-  { id: STONE, name: "Stein", color: "#737d91", kind: "solid", melt: 95 },
-  { id: GLASS, name: "Glas", color: "#76d9dc", kind: "solid" },
-  { id: MUD, name: "Schlamm", color: "#76533e", kind: "solid", melt: 999 },
-  { id: CHARCOAL, name: "Holzkohle", color: "#34313a", kind: "solid" },
+  { id: WATER, name: "Water", color: "#328bd0", kind: "liquid" },
+  { id: OIL, name: "Oil", color: "#9e993e", kind: "liquid" },
+  { id: WOOD, name: "Wood", color: "#87552f", kind: "solid" },
+  { id: STONE, name: "Stone", color: "#737d91", kind: "solid", melt: 95 },
+  { id: GLASS, name: "Glass", color: "#76d9dc", kind: "solid" },
+  { id: MUD, name: "Mud", color: "#76533e", kind: "solid", melt: 999 },
+  { id: CHARCOAL, name: "Charcoal", color: "#34313a", kind: "solid" },
   { id: LAVA, name: "Lava", color: "#f05a24", kind: "liquid" },
-  { id: ICE, name: "Eis", color: "#a9e6f5", kind: "solid" },
-  { id: PLANT, name: "Pflanze", color: "#4caf50", kind: "solid" },
-  { id: SALT, name: "Salz", color: "#eee9dc", kind: "solid" },
-  { id: BRINE, name: "Salzwasser", color: "#668fc5", kind: "liquid" },
-  { id: OBSIDIAN, name: "Dunkles Gestein", color: "#393047", kind: "solid" },
-  { id: ASH, name: "Asche", color: "#77737e", kind: "solid" },
-  { id: WIRE, name: "Draht", color: "#d6a84f", kind: "solid" },
-  { id: SWITCH, name: "Schalter", color: "#b6c0cd", kind: "solid" },
-  { id: LAMP, name: "Lampe", color: "#747b8a", kind: "solid" },
-  { id: BATTERY, name: "Batterie", color: "#48ad74", kind: "solid" }
+  { id: ICE, name: "Ice", color: "#a9e6f5", kind: "solid" },
+  { id: PLANT, name: "Plant", color: "#4caf50", kind: "solid" },
+  { id: SALT, name: "Salt", color: "#eee9dc", kind: "solid" },
+  { id: BRINE, name: "Brine", color: "#668fc5", kind: "liquid" },
+  { id: OBSIDIAN, name: "Obsidian", color: "#393047", kind: "solid" },
+  { id: ASH, name: "Ash", color: "#77737e", kind: "solid" },
+  { id: WIRE, name: "Wire", color: "#d6a84f", kind: "solid" },
+  { id: SWITCH, name: "Switch", color: "#b6c0cd", kind: "solid" },
+  { id: LAMP, name: "Lamp", color: "#747b8a", kind: "solid" },
+  { id: BATTERY, name: "Battery", color: "#48ad74", kind: "solid" },
+  { id: METAL, name: "Metal", color: "#9aa5b7", kind: "solid", melt: 125 },
+  { id: ACID, name: "Acid", color: "#b1da39", kind: "liquid" },
+  { id: SNOW, name: "Snow", color: "#edf8ff", kind: "solid" },
+  { id: FOAM, name: "Foam", color: "#f1eee7", kind: "gas" },
+  { id: NITRO, name: "Nitro", color: "#ef6c8e", kind: "solid" },
+  { id: SEED, name: "Seed", color: "#b58a46", kind: "solid" }
 ];
 
 const byId = new Map(materials.map(m => [m.id, m]));
 const descriptions = {
-  [SAND]: "Fällt und rutscht. Wird bei großer Hitze zu Glas.",
-  [WATER]: "Fließt, löscht Feuer, kann gefrieren und verdampfen.",
-  [OIL]: "Brennt und erzeugt danach Rauch.",
-  [WOOD]: "Brennt und hinterlässt Holzkohle.",
-  [PLANT]: "Brennt und hinterlässt Asche.",
-  [LAVA]: "Fließt, bleibt heiß und bildet mit Wasser dunkles Gestein.",
-  [ICE]: "Schmilzt bei Wärme. Wasser kann in Kälte wieder gefrieren.",
-  [SALT]: "Löst sich nach und nach in Wasser.",
-  [BRINE]: "Salzwasser; beim Verdunsten bleibt Salz zurück.",
-  [MUD]: "Sinkt und rutscht langsamer als Sand.",
-  [WIRE]: "Leitet Spiel-Strom von einer Batterie weiter.",
-  [SWITCH]: "Rechtsklick auf einen platzierten Schalter schaltet ihn um.",
-  [LAMP]: "Leuchtet, wenn sie mit Strom versorgt wird.",
-  [BATTERY]: "Versorgt verbundene Drähte mit Spiel-Strom."
+  [SAND]: "Falls and slides. Turns into glass under intense heat.",
+  [WATER]: "Flows, extinguishes fire, freezes, and evaporates.",
+  [OIL]: "Burns quickly and leaves smoke.",
+  [WOOD]: "Burns and turns into charcoal.",
+  [PLANT]: "Burns and leaves ash.",
+  [LAVA]: "Flows, stays hot, and forms obsidian in water.",
+  [ICE]: "Melts with heat; water freezes back into ice in the cold.",
+  [SALT]: "Slowly dissolves in water.",
+  [BRINE]: "Salty water. Evaporates to leave salt.",
+  [MUD]: "Falls and slides more slowly than sand.",
+  [WIRE]: "Carries current from a battery.",
+  [SWITCH]: "Right-click a placed switch to toggle it.",
+  [LAMP]: "Glows when powered.",
+  [BATTERY]: "Powers connected wires and switches.",
+  [METAL]: "Dense, heat-resistant, and conductive.",
+  [ACID]: "Corrodes stone, metal, plants, and wood; water neutralizes it.",
+  [SNOW]: "Falls as powder and melts into water.",
+  [FOAM]: "A rising, insulating gas that helps contain heat.",
+  [NITRO]: "Highly explosive near fire, lava, or extreme heat.",
+  [SEED]: "Grows into a plant when next to water."
 };
+
+const propertyProfiles = {
+  [SAND]: ["Powder", "Medium", "None", "Insulator", "Melts at high heat", "Falls and slides"],
+  [WATER]: ["Liquid", "Medium", "None", "Insulator", "Freezes or evaporates", "Flows and fills gaps"],
+  [OIL]: ["Liquid", "Low", "High", "Insulator", "Ignites near fire", "Floats and flows"],
+  [WOOD]: ["Solid", "Medium", "High", "Insulator", "Ignites and chars", "Static"],
+  [STONE]: ["Solid", "High", "None", "Insulator", "Extremely heat-resistant", "Static"],
+  [GLASS]: ["Solid", "High", "None", "Insulator", "Transparent and heat-stable", "Static"],
+  [MUD]: ["Wet solid", "High", "None", "Insulator", "Resists heat", "Falls slowly"],
+  [CHARCOAL]: ["Solid", "Low", "Low", "Insulator", "Burns as residue", "Falls slowly"],
+  [LAVA]: ["Liquid", "High", "None", "Heat source", "Always hot", "Flows slowly"],
+  [ICE]: ["Solid", "Medium", "None", "Insulator", "Melts with heat", "Falls slowly"],
+  [PLANT]: ["Organic solid", "Low", "High", "Insulator", "Grows, burns, or corrodes", "Static"],
+  [SALT]: ["Crystal", "High", "None", "Insulator", "Dissolves in water", "Falls and piles"],
+  [BRINE]: ["Liquid", "Medium", "None", "Insulator", "Evaporates to salt", "Flows"],
+  [OBSIDIAN]: ["Solid", "High", "None", "Insulator", "Volcanic glass", "Static"],
+  [ASH]: ["Powder", "Low", "None", "Insulator", "Remains after burning", "Falls and drifts"],
+  [WIRE]: ["Solid", "High", "None", "Electrical", "Carries current", "Static"],
+  [SWITCH]: ["Solid", "High", "None", "Electrical", "Toggles manually", "Static"],
+  [LAMP]: ["Solid", "Medium", "None", "Electrical", "Glows while powered", "Static"],
+  [BATTERY]: ["Solid", "High", "None", "Electrical", "Powers adjacent wires", "Static"],
+  [METAL]: ["Solid", "Very high", "Low", "Electrical", "Melts at extreme heat", "Static"],
+  [ACID]: ["Liquid", "Medium", "None", "Insulator", "Neutralized by water", "Flows and corrodes"],
+  [SNOW]: ["Powder", "Low", "None", "Insulator", "Melts into water", "Falls and drifts"],
+  [FOAM]: ["Gas", "Very low", "None", "Insulator", "Insulates and dissipates", "Rises quickly"],
+  [NITRO]: ["Reactive solid", "Medium", "Extreme", "Insulator", "Detonates at extreme heat", "Falls and piles"],
+  [SEED]: ["Organic solid", "Low", "Low", "Insulator", "Grows beside water", "Falls slowly"],
+  [FIRE]: ["Particle", "Very low", "Self-sustaining", "Heat source", "Heats neighbors", "Flickers and rises"],
+  [COLD]: ["Energy", "None", "None", "Cooling", "Freezes nearby water", "Static"],
+  [FIRE_SOURCE]: ["Emitter", "High", "Self-sustaining", "Heat source", "Continuously emits fire", "Static"],
+  [WATER_SOURCE]: ["Emitter", "High", "None", "Insulator", "Continuously emits water", "Static"],
+  [SMOKE_SOURCE]: ["Emitter", "High", "None", "Insulator", "Continuously emits smoke", "Static"],
+  [SMOKE]: ["Gas", "Very low", "None", "Insulator", "Dissipates over time", "Rises and drifts"],
+  [STEAM]: ["Gas", "Very low", "None", "Insulator", "Condenses when old", "Rises and drifts"],
+  [EMPTY]: ["Vacuum", "None", "None", "Insulator", "Accepts falling matter", "No movement"]
+};
+
+const wikidataQueries = {
+  [SAND]: "sand",
+  [WATER]: "water",
+  [OIL]: "petroleum",
+  [WOOD]: "wood",
+  [STONE]: "rock",
+  [GLASS]: "glass",
+  [MUD]: "mud",
+  [CHARCOAL]: "charcoal",
+  [LAVA]: "lava",
+  [ICE]: "ice",
+  [PLANT]: "plant",
+  [SALT]: "sodium chloride",
+  [BRINE]: "brine",
+  [OBSIDIAN]: "obsidian",
+  [ASH]: "ash",
+  [WIRE]: "wire",
+  [SWITCH]: "electrical switch",
+  [LAMP]: "electric light",
+  [BATTERY]: "electric battery",
+  [METAL]: "metal",
+  [ACID]: "acid",
+  [SNOW]: "snow",
+  [FOAM]: "foam",
+  [NITRO]: "nitroglycerin",
+  [SEED]: "seed",
+  [FIRE]: "fire",
+  [COLD]: "cold",
+  [SMOKE]: "smoke",
+  [STEAM]: "steam"
+};
+
+const wikidataCache = new Map();
+let wikidataLookupToken = 0;
+
+async function lookupWikidata(item) {
+  const token = ++wikidataLookupToken;
+  const status = document.querySelector("#wikidataStatus");
+  const link = document.querySelector("#wikidataLink");
+  const query = wikidataQueries[item.id] || item.name;
+
+  link.textContent = "";
+  link.removeAttribute("href");
+  status.textContent = "Searching…";
+
+  if (wikidataCache.has(query)) {
+    showWikidataResult(wikidataCache.get(query), status, link);
+    return;
+  }
+
+  const url = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(query)}&language=en&format=json&origin=*`;
+
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("Wikidata request failed");
+    const data = await response.json();
+    const result = data.search?.[0] || null;
+    wikidataCache.set(query, result);
+    if (token === wikidataLookupToken) showWikidataResult(result, status, link);
+  } catch {
+    if (token === wikidataLookupToken) {
+      status.textContent = "Search on Wikidata";
+      link.textContent = "Open search";
+      link.href = `https://www.wikidata.org/w/index.php?search=${encodeURIComponent(query)}`;
+    }
+  }
+}
+
+function showWikidataResult(result, status, link) {
+  if (!result) {
+    status.textContent = "No entity found";
+    link.textContent = "";
+    link.removeAttribute("href");
+    return;
+  }
+
+  status.textContent = `${result.label} — ${result.description || "Wikidata entity"}`;
+  link.textContent = "Open";
+  link.href = `https://www.wikidata.org/wiki/${result.id}`;
+}
+
+function renderMaterialInfo(item) {
+  const profile = propertyProfiles[item.id] || [
+    item.kind || "Sandbox",
+    "Varies",
+    "Varies",
+    "Insulator",
+    "Simulation-defined",
+    "Static"
+  ];
+
+  document.querySelector("#infoName").textContent = item.name;
+  document.querySelector("#properties").innerHTML =
+    `<span>State: <strong>${profile[0]}</strong></span>` +
+    `<span>Density: <strong>${profile[1]}</strong></span>` +
+    `<span>Flammability: <strong>${profile[2]}</strong></span>` +
+    `<span>Conductivity: <strong>${profile[3]}</strong></span>` +
+    `<span>Heat response: <strong>${profile[4]}</strong></span>` +
+    `<span>Movement: <strong>${profile[5]}</strong></span>`;
+  document.querySelector("#infoDescription").textContent =
+    descriptions[item.id] || `${item.name}: A sandbox element with simulation-defined behavior.`;
+  lookupWikidata(item);
+}
 
 const grid = new Uint8Array(W * H);
 const heat = new Float32Array(W * H);
@@ -266,7 +469,7 @@ function setCell(x, y, type) {
 
   grid[k] = type;
   life[k] = type === FIRE ? 40 : type === SMOKE ? 100 :
-            type === STEAM ? 65 : 0;
+            type === STEAM ? 65 : type === FOAM ? 85 : 0;
   residue[k] = 0;
   switchOn[k] = 0;
   powered[k] = 0;
@@ -274,6 +477,7 @@ function setCell(x, y, type) {
   if (type === FIRE || type === LAVA) heat[k] = 100;
   else if (type === COLD) heat[k] = -90;
   else if (type === ICE) heat[k] = -30;
+  else if (type === SNOW) heat[k] = -8;
   else if (type === WATER || type === BRINE) heat[k] = 5;
   else if (type === EMPTY) heat[k] = 0;
 }
@@ -304,6 +508,23 @@ function ignite(k, material) {
                material === PLANT ? ASH : SMOKE;
 }
 
+function burstNitro(x, y) {
+  for (let dy = -3; dy <= 3; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (!inside(nx, ny) || dx * dx + dy * dy > 12) continue;
+      const n = idx(nx, ny);
+      if (grid[n] === STONE || grid[n] === OBSIDIAN) continue;
+      if (Math.random() < 0.72) {
+        grid[n] = Math.random() < 0.7 ? FIRE : SMOKE;
+        life[n] = grid[n] === FIRE ? 35 : 70;
+        heat[n] = grid[n] === FIRE ? 100 : 20;
+      }
+    }
+  }
+  hint("Nitro detonates in a chain of fire and smoke.");
+}
+
 function react(x, y, type) {
   const k = idx(x, y);
 
@@ -320,7 +541,7 @@ function react(x, y, type) {
       grid[waterCell] = STEAM;
       life[waterCell] = 65;
       heat[waterCell] = 40;
-      hint("Wasser löscht Feuer: Es entsteht Dampf.");
+      hint("Water extinguishes fire and creates steam.");
       return true;
     }
 
@@ -339,34 +560,71 @@ function react(x, y, type) {
       for (const [sx, sy] of neighbors(steamX, steamY)) {
         if (Math.random() < 0.75) makeGas(sx, sy, STEAM, 55);
       }
-      hint("Lava und Wasser: Dampfstoß und dunkles Gestein.");
+      hint("Lava and water create steam and obsidian.");
       return true;
     }
 
     if (type === FIRE && [WOOD, PLANT, OIL].includes(other)) {
       ignite(n, other);
-      hint(other === WOOD ? "Holz brennt und wird zu Holzkohle." :
-           other === PLANT ? "Pflanze brennt und wird zu Asche." :
-           "Öl brennt und hinterlässt Rauch.");
+      hint(other === WOOD ? "Wood burns into charcoal." :
+           other === PLANT ? "Plant burns into ash." :
+           "Oil burns and leaves smoke.");
     }
 
     if (type === WATER && other === SAND && Math.random() < 0.035) {
       grid[n] = MUD;
       heat[n] = Math.min(heat[n], 10);
-      hint("Wasser und Sand bilden Schlamm.");
+      hint("Water and sand form mud.");
     }
 
     if (type === SALT && other === WATER && Math.random() < 0.10) {
       grid[k] = EMPTY;
       grid[n] = BRINE;
-      hint("Salz löst sich im Wasser.");
+      hint("Salt dissolves in water.");
       return true;
     }
 
     if (type === WATER && other === SALT && Math.random() < 0.10) {
       grid[n] = EMPTY;
       grid[k] = BRINE;
-      hint("Salz löst sich im Wasser.");
+      hint("Salt dissolves in water.");
+    }
+
+    if ((type === NITRO && [FIRE, LAVA].includes(other)) ||
+        (type === FIRE && other === NITRO) ||
+        (type === LAVA && other === NITRO)) {
+      burstNitro(x, y);
+      return true;
+    }
+
+    if ((type === ACID && other === WATER) ||
+        (type === WATER && other === ACID)) {
+      const acidCell = type === ACID ? k : n;
+      grid[acidCell] = EMPTY;
+      hint("Water neutralizes acid.");
+      return true;
+    }
+
+    if (type === ACID && [STONE, METAL, GLASS, WOOD, PLANT].includes(other) &&
+        Math.random() < 0.028) {
+      grid[n] = Math.random() < 0.45 ? EMPTY : FOAM;
+      if (grid[n] === FOAM) life[n] = 55;
+      hint("Acid corrodes the material.");
+      return true;
+    }
+
+    if (type === SEED && other === WATER && Math.random() < 0.015) {
+      grid[k] = PLANT;
+      heat[k] = 10;
+      hint("A seed sprouts into a plant.");
+      return true;
+    }
+
+    if (type === WATER && other === SEED && Math.random() < 0.015) {
+      grid[n] = PLANT;
+      heat[n] = 10;
+      hint("A seed sprouts into a plant.");
+      return true;
     }
   }
 
@@ -472,24 +730,41 @@ function updateCell(x, y) {
     return;
   }
 
-  if (type === SMOKE || type === STEAM) {
+  if (type === SMOKE || type === STEAM || type === FOAM) {
     life[k]--;
     if (life[k] <= 0) { grid[k] = EMPTY; return; }
     moveGas(x, y, k);
     return;
   }
 
+  if (type === SNOW) {
+    heat[k] = Math.min(heat[k], 5);
+    if (heat[k] >= 2) {
+      grid[k] = WATER;
+      heat[k] = 5;
+      hint("Snow melts into water.");
+      return;
+    }
+  }
+
+  if (type === NITRO) {
+    if (heat[k] >= 82) {
+      burstNitro(x, y);
+      return;
+    }
+  }
+
   if (type === WATER && heat[k] <= -25) {
     grid[k] = ICE;
     heat[k] = -30;
-    hint("Wasser gefriert zu Eis.");
+    hint("Water freezes into ice.");
     return;
   }
 
   if (type === ICE && heat[k] >= 20) {
     grid[k] = WATER;
     heat[k] = 10;
-    hint("Eis schmilzt zu Wasser.");
+    hint("Ice melts into water.");
     return;
   }
 
@@ -497,7 +772,7 @@ function updateCell(x, y) {
     grid[k] = STEAM;
     life[k] = 65;
     heat[k] -= 25;
-    hint("Wasser verdampft.");
+    hint("Water evaporates into steam.");
     return;
   }
 
@@ -510,7 +785,7 @@ function updateCell(x, y) {
         break;
       }
     }
-    hint("Salzwasser verdunstet; Salz bleibt zurück.");
+    hint("Brine evaporates and leaves salt behind.");
     return;
   }
 
@@ -629,9 +904,9 @@ function simulate() {
 
   let steamCount = 0;
   for (const t of grid) if (t === STEAM) steamCount++;
-  const level = steamCount > 900 ? "hoch" : steamCount > 350 ? "steigend" : "ruhig";
+  const level = steamCount > 900 ? "high" : steamCount > 350 ? "rising" : "calm";
   document.querySelector("#pressureInfo").textContent =
-    `Druck-Spielwert: ${level} (${steamCount} Dampfzellen)`;
+    `Pressure: ${level} (${steamCount} steam cells)`;
 }
 
 function hexRgb(hex) {
@@ -647,6 +922,7 @@ function render() {
     if (type === FIRE) color = ["#ff4d26", "#ff8a27", "#ffd34d"][(i + tick) % 3];
     if (type === STEAM) color = "#d3e0e6";
     if (type === SMOKE) color = "#929ba8";
+    if (type === FOAM) color = "#f1eee7";
     if (type === BRINE) color = "#668fc5";
     if (type === COLD) color = "#285ed0";
     if (type === FIRE_SOURCE) color = "#d66a36";
@@ -693,14 +969,14 @@ function frame() {
 
 const toolList = [
   ...materials,
-  { id: EMPTY, name: "Radierer" },
-  { id: FIRE, name: "Feuer" },
-  { id: COLD, name: "Kälte" },
-  { id: FIRE_SOURCE, name: "Feuerquelle" },
-  { id: WATER_SOURCE, name: "Wasserquelle" },
-  { id: SMOKE_SOURCE, name: "Rauchquelle" },
-  { id: SMOKE, name: "Rauch" },
-  { id: STEAM, name: "Dampf" }
+  { id: EMPTY, name: "Eraser" },
+  { id: FIRE, name: "Fire" },
+  { id: COLD, name: "Cryo" },
+  { id: FIRE_SOURCE, name: "Fire Source" },
+  { id: WATER_SOURCE, name: "Water Source" },
+  { id: SMOKE_SOURCE, name: "Smoke Source" },
+  { id: SMOKE, name: "Smoke" },
+  { id: STEAM, name: "Steam" }
 ];
 
 const tools = document.querySelector("#tools");
@@ -711,12 +987,12 @@ for (const item of toolList) {
     selected = item.id;
     tools.querySelectorAll("button").forEach(b => b.classList.remove("selected"));
     button.classList.add("selected");
-    document.querySelector("#info").textContent =
-      descriptions[item.id] || `${item.name}: Sandbox-Element.`;
+    renderMaterialInfo(item);
   });
   tools.appendChild(button);
 }
 tools.firstChild.classList.add("selected");
+renderMaterialInfo(toolList[0]);
 
 function pointFromEvent(event) {
   const rect = canvas.getBoundingClientRect();
@@ -822,7 +1098,7 @@ document.querySelector("#wind").addEventListener("change", event => {
 
 document.querySelector("#pause").addEventListener("click", event => {
   paused = !paused;
-  event.currentTarget.textContent = paused ? "Weiter" : "Pause";
+  event.currentTarget.textContent = paused ? "Resume" : "Pause";
 });
 
 document.querySelector("#step").addEventListener("click", () => {
@@ -837,7 +1113,7 @@ document.querySelector("#clear").addEventListener("click", () => {
   residue.fill(0);
   switchOn.fill(0);
   powered.fill(0);
-  document.querySelector("#status").textContent = "Spielfeld geleert.";
+  document.querySelector("#status").textContent = "Field cleared.";
 });
 
 document.querySelector("#save").addEventListener("click", async () => {
@@ -853,14 +1129,14 @@ document.querySelector("#save").addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(data);
     document.querySelector("#status").textContent =
-      "Spielstand in die Zwischenablage kopiert.";
+      "Save data copied to the clipboard.";
   } catch {
-    prompt("Spielstand kopieren:", data);
+    prompt("Copy save data:", data);
   }
 });
 
 document.querySelector("#load").addEventListener("click", () => {
-  const text = prompt("Gespeicherten Spielstand einfügen:");
+  const text = prompt("Paste saved game data:");
   if (!text) return;
 
   try {
@@ -872,10 +1148,10 @@ document.querySelector("#load").addEventListener("click", () => {
     restore(data);
     if (data.life) life.set(data.life);
     if (data.residue) residue.set(data.residue);
-    document.querySelector("#status").textContent = "Spielstand geladen.";
+    document.querySelector("#status").textContent = "Save loaded.";
   } catch {
     document.querySelector("#status").textContent =
-      "Der eingefügte Text ist kein gültiger Spielstand.";
+      "The pasted text is not a valid save.";
   }
 });
 
@@ -895,14 +1171,14 @@ document.querySelector("#scenario").addEventListener("change", event => {
     for (let x = 25; x < 85; x++) setCell(x, 145, STONE);
     for (let x = 48; x < 62; x++) setCell(x, 138, WATER);
     setCell(55, 137, LAVA);
-    hint("Szenario: Beobachte den Dampfstoß und den aufsteigenden Dampf.");
+    hint("Scenario: Watch the steam burst and rising vapor.");
   }
 
   if (scenario === "bridge") {
     for (let x = 15; x < 95; x++) setCell(x, 165, STONE);
     for (let x = 20; x < 45; x++) setCell(x, 100, SAND);
     for (let x = 65; x < 90; x++) setCell(x, 100, SAND);
-    hint("Szenario: Baue mit Sand eine Brücke zwischen den beiden Haufen.");
+    hint("Scenario: Build a sand bridge between the piles.");
   }
 
   if (scenario === "circuit") {
@@ -911,7 +1187,51 @@ document.querySelector("#scenario").addEventListener("change", event => {
     setCell(36, 90, SWITCH);
     for (let x = 37; x <= 50; x++) setCell(x, 90, WIRE);
     setCell(51, 90, LAMP);
-    hint("Szenario: Rechtsklick auf den Schalter, um ihn umzulegen.");
+    hint("Scenario: Right-click the switch to turn the circuit on.");
+  }
+
+  if (scenario === "garden") {
+    for (let x = 18; x < 92; x++) setCell(x, 165, STONE);
+    for (let x = 25; x < 85; x += 8) setCell(x, 164, SEED);
+    for (let x = 20; x < 90; x++) setCell(x, 150, MUD);
+    for (let x = 25; x < 85; x++) setCell(x, 149, WATER);
+    hint("Scenario: Seeds and water grow into a living garden.");
+  }
+
+  if (scenario === "blast") {
+    for (let y = 72; y < 155; y++) {
+      setCell(22, y, METAL);
+      setCell(87, y, METAL);
+    }
+    for (let x = 22; x <= 87; x++) setCell(x, 155, METAL);
+    for (let x = 38; x < 72; x += 4) setCell(x, 145, NITRO);
+    setCell(55, 135, FIRE);
+    hint("Scenario: Ignite the nitro chamber and watch the blast.");
+  }
+
+  if (scenario === "foundry") {
+    for (let x = 12; x < 98; x++) setCell(x, 165, STONE);
+    for (let x = 32; x < 78; x++) setCell(x, 164, LAVA);
+    for (let x = 40; x < 70; x++) setCell(x, 145, SAND);
+    setCell(55, 130, LAVA);
+    hint("Scenario: Hot lava turns sand into glass in the foundry.");
+  }
+
+  if (scenario === "storm") {
+    for (let x = 12; x < 98; x++) setCell(x, 165, STONE);
+    for (let x = 20; x < 90; x++) setCell(x, 95, SNOW);
+    setCell(35, 60, COLD);
+    setCell(75, 60, COLD);
+    hint("Scenario: Wind and cold push a blizzard across the field.");
+  }
+
+  if (scenario === "acid") {
+    for (let x = 20; x < 90; x++) setCell(x, 160, METAL);
+    for (let y = 80; y < 160; y++) setCell(30, y, STONE);
+    for (let y = 80; y < 160; y++) setCell(80, y, STONE);
+    for (let x = 45; x < 65; x++) setCell(x, 145, ACID);
+    for (let x = 48; x < 62; x++) setCell(x, 120, PLANT);
+    hint("Scenario: Acid corrodes barriers and plant matter.");
   }
 
   event.target.value = "";
